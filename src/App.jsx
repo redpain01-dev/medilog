@@ -73,6 +73,34 @@ const addDays = (d, n) => { const x = new Date(d); x.setDate(x.getDate() + n); r
 const sameDay = (a, b) => keyOf(a) === keyOf(b);
 const uid = () => `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
 
+function getLinkedDiaryState() {
+  const fallback = { date: new Date(), view: 'day', hasDeepLink: false };
+  if (typeof window === 'undefined') return fallback;
+
+  const params = new URLSearchParams(window.location.search);
+  const rawDate = params.get('date');
+  const rawView = params.get('view');
+  let date = fallback.date;
+
+  if (/^\d{4}-\d{2}-\d{2}$/.test(rawDate || '')) {
+    const [year, month, day] = rawDate.split('-').map(Number);
+    const parsed = new Date(year, month - 1, day);
+    if (
+      parsed.getFullYear() === year &&
+      parsed.getMonth() === month - 1 &&
+      parsed.getDate() === day
+    ) {
+      date = parsed;
+    }
+  }
+
+  return {
+    date,
+    view: ['day', 'week', 'month'].includes(rawView) ? rawView : 'day',
+    hasDeepLink: params.has('date') || params.has('view'),
+  };
+}
+
 // 예전 저장 형식(문자열, 태그만 있던 형식)과의 호환을 유지합니다.
 function normalizeEntry(v) {
   if (!v) return { text: '', tags: [], todos: [], blocks: {} };
@@ -149,6 +177,7 @@ function notify(title, body) {
 //  메인
 // ============================================================
 export default function App() {
+  const [initialDiaryState] = useState(getLinkedDiaryState);
   const [tab, setTab] = useState('diary');
   const [diary, setDiary] = useState({});
   const [sessions, setSessions] = useState([]);
@@ -156,7 +185,7 @@ export default function App() {
   const [notes, setNotes] = useState({});
   const [loading, setLoading] = useState(true);
   const [saveErr, setSaveErr] = useState(false);
-  const [selectedDate, setSelectedDate] = useState(new Date());
+  const [selectedDate, setSelectedDate] = useState(initialDiaryState.date);
   const [showBackup, setShowBackup] = useState(false);
   const [showTour, setShowTour] = useState(false);
   const [notifPerm, setNotifPerm] = useState(
@@ -182,12 +211,12 @@ export default function App() {
         if (on && s) setSessions(JSON.parse(s));
         if (on && tpl) setTemplates(JSON.parse(tpl));
         if (on && nt) setNotes(JSON.parse(nt));
-        if (on && !o) setShowTour(true);
-      } catch (e) { if (on) setShowTour(true); }
+        if (on && !o && !initialDiaryState.hasDeepLink) setShowTour(true);
+      } catch (e) { if (on && !initialDiaryState.hasDeepLink) setShowTour(true); }
       finally { if (on) setLoading(false); }
     })();
     return () => { on = false; };
-  }, []);
+  }, [initialDiaryState.hasDeepLink]);
 
   const saveDiary = useCallback(async (next) => {
     setDiary(next);
@@ -288,6 +317,7 @@ export default function App() {
         {saveErr && <div className="text-xs mb-4" style={{ color: C.clay }}>저장에 실패했어요 — 이 화면에서는 계속 사용할 수 있어요.</div>}
 
         {tab === 'diary' && <DiaryView diary={diary} sessions={sessions} selectedDate={selectedDate} setSelectedDate={setSelectedDate}
+          initialRange={initialDiaryState.view}
           onSaveDiary={saveDiary} templates={templates} onSaveTemplates={saveTemplates}
           notes={notes} onSaveNotes={saveNotes} />}
         {tab === 'timer' && <TimerView onRecord={recordSession} todaySessions={sessions.filter(s => s.date === keyOf(new Date()))} notifPerm={notifPerm} />}
@@ -411,8 +441,8 @@ function Onboarding({ onFinish }) {
 // ============================================================
 //  다이어리
 // ============================================================
-function DiaryView({ diary, sessions, selectedDate, setSelectedDate, onSaveDiary, templates, onSaveTemplates, notes, onSaveNotes }) {
-  const [range, setRange] = useState('day');
+function DiaryView({ diary, sessions, selectedDate, setSelectedDate, initialRange, onSaveDiary, templates, onSaveTemplates, notes, onSaveNotes }) {
+  const [range, setRange] = useState(initialRange);
   return (
     <div>
       <div className="flex items-center justify-between mb-4">
