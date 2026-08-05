@@ -1699,6 +1699,8 @@ function BackupPanel({ diary, sessions, notes, templates, meta, reminder, onSave
   const [pasteText, setPasteText] = useState('');
   const [msg, setMsg] = useState(null);
   const [showJson, setShowJson] = useState(false);
+  // 같은 날짜가 양쪽에 있을 때 어느 쪽을 남길지. 되돌릴 수 없으므로 기본은 안전한 '병합'입니다.
+  const [mode, setMode] = useState('merge');
 
   // 호출부에서 빠뜨려도 화면이 깨지지 않도록 기본값을 둡니다.
   const safeNotes = notes || {};
@@ -1798,26 +1800,38 @@ function BackupPanel({ diary, sessions, notes, templates, meta, reminder, onSave
 
       const d = {};
       Object.keys(data.diary || {}).forEach(k => { d[k] = normalizeEntry(data.diary[k]); });
-      const newDays = Object.keys(d).filter(k => !(k in diary)).length;
-      const overwrittenDays = Object.keys(d).length - newDays;
+      const clash = Object.keys(d).filter(k => k in diary).length;
+      const newDays = Object.keys(d).length - clash;
 
-      const n = { ...safeNotes };
-      Object.keys(data.notes || {}).forEach(k => { n[k] = normalizeNote(data.notes[k]); });
+      const overwrite = mode === 'overwrite';
+      // 덮어쓰기는 지금 기기의 일지를 지웁니다. 되돌릴 수 없으니 한 번 묻습니다.
+      if (overwrite && clash > 0) {
+        const ok = window.confirm(
+          `같은 날짜의 일지 ${clash}일이 백업 내용으로 바뀝니다.\n지금 기기에 있던 그 날짜 기록은 사라지고 되돌릴 수 없어요.\n\n계속할까요?`
+        );
+        if (!ok) { setMsg({ ok: true, text: '복원을 취소했어요. 아무것도 바뀌지 않았습니다.' }); return; }
+      }
 
+      const incomingNotes = {};
+      Object.keys(data.notes || {}).forEach(k => { incomingNotes[k] = normalizeNote(data.notes[k]); });
+
+      // 나중에 펼친 쪽이 이깁니다.
+      const nextDiary = overwrite ? { ...diary, ...d } : { ...d, ...diary };
+      const nextNotes = overwrite ? { ...safeNotes, ...incomingNotes } : { ...incomingNotes, ...safeNotes };
+      const nextTemplates = data.templates
+        ? (overwrite ? { ...safeTemplates, ...data.templates } : { ...data.templates, ...safeTemplates })
+        : null;
+
+      // 타이머 세션은 고유 id를 가진 개별 기록이라 충돌 개념이 없습니다. 두 방식 모두 합칩니다.
       const ids = new Set(sessions.map(s => s.id));
       const newSessions = (data.sessions || []).filter(s => s && s.id && !ids.has(s.id));
 
-      onRestore(
-        { ...diary, ...d },
-        [...sessions, ...newSessions],
-        n,
-        data.templates ? { ...safeTemplates, ...data.templates } : null
-      );
+      onRestore(nextDiary, [...sessions, ...newSessions], nextNotes, nextTemplates);
 
       setPasteText('');
       const parts = [];
       if (newDays) parts.push(`일지 ${newDays}일 추가`);
-      if (overwrittenDays) parts.push(`${overwrittenDays}일 덮어씀`);
+      if (clash) parts.push(overwrite ? `${clash}일 덮어씀` : `${clash}일은 기존 내용 유지`);
       if (newSessions.length) parts.push(`세션 ${newSessions.length}건 추가`);
       setMsg({
         ok: true,
@@ -1900,6 +1914,36 @@ function BackupPanel({ diary, sessions, notes, templates, meta, reminder, onSave
         <p className="text-xs mb-3" style={{ color: C.inkSoft }}>
           기기를 바꿨거나 기록이 사라졌다면, 내보내 둔 JSON 파일을 여기서 그대로 되돌릴 수 있어요.
         </p>
+
+        <div className="rounded-md p-3 mb-3" style={{ background: C.card, border: `1px solid ${C.line}` }}>
+          <div className="text-xs mb-2" style={{ color: C.inkSoft }}>같은 날짜가 양쪽에 있을 때</div>
+          <div className="grid grid-cols-2 gap-2">
+            {[
+              ['merge', '병합', '지금 기기 내용을 그대로 두고, 백업에만 있는 날짜를 더합니다.'],
+              ['overwrite', '덮어쓰기', '같은 날짜를 백업 내용으로 바꿉니다. 지금 기록은 사라져요.'],
+            ].map(([v, label, desc]) => {
+              const on = mode === v;
+              return (
+                <button key={v} onClick={() => setMode(v)}
+                  className="text-left p-2.5 rounded focus:outline-none focus-visible:ring-2 focus-visible:ring-gray-800"
+                  style={{
+                    border: `1px solid ${on ? (v === 'overwrite' ? C.clay : C.teal) : C.line}`,
+                    background: on ? C.paper : 'transparent',
+                  }}>
+                  <div className="flex items-center gap-1.5 text-xs font-semibold mb-1"
+                    style={{ color: on ? (v === 'overwrite' ? C.clay : C.teal) : C.ink }}>
+                    {on && <Check size={12} className="shrink-0" />}{label}
+                  </div>
+                  <div className="text-xs leading-snug" style={{ color: C.inkSoft }}>{desc}</div>
+                </button>
+              );
+            })}
+          </div>
+          <p className="text-xs mt-2" style={{ color: C.inkSoft }}>
+            타이머 세션은 어느 쪽이든 합쳐지고, 같은 기록이 두 번 들어가지 않습니다.
+          </p>
+        </div>
+
         <label className="flex items-center gap-1.5 px-4 py-2 rounded text-sm mb-3 cursor-pointer w-fit" style={{ border: `1px solid ${C.line}`, color: C.ink }}>
           <Upload size={14} /> JSON 파일 불러오기
           <input type="file" accept="application/json,.json" onChange={onFile} className="hidden" />
@@ -1912,7 +1956,11 @@ function BackupPanel({ diary, sessions, notes, templates, meta, reminder, onSave
           className="px-4 py-2 rounded text-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-gray-800 disabled:opacity-40"
           style={{ background: C.teal, color: '#fff' }}>붙여넣은 내용으로 복원</button>
 
-        <p className="text-xs mt-3 mb-5" style={{ color: C.inkSoft }}>복원하면 기존 기록에 합쳐집니다. 같은 날짜의 일지는 백업 내용으로 덮어써요.</p>
+        <p className="text-xs mt-3 mb-5" style={{ color: C.inkSoft }}>
+          {mode === 'overwrite'
+            ? '겹치는 날짜는 백업 내용으로 바뀝니다. 지금 기기의 그 날짜 기록은 사라지고 되돌릴 수 없어요.'
+            : '겹치는 날짜는 지금 기기 내용을 유지합니다. 기존 기록이 지워지지 않습니다.'}
+        </p>
 
         <div className="text-xs tracking-widest uppercase mb-2" style={{ fontFamily: MONO, color: C.inkSoft }}>백업 알림</div>
         <p className="text-xs mb-2.5" style={{ color: C.inkSoft }}>
