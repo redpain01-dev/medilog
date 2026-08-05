@@ -349,7 +349,7 @@ export default function App() {
         @media (prefers-reduced-motion: reduce) { .ml-flash { animation: none; opacity: 0.3; } }
       `}</style>
 
-      <div className="max-w-3xl mx-auto px-4 pb-28 pt-8">
+      <div className="max-w-3xl mx-auto px-4 pb-36 pt-8">
         {/* 헤더 */}
         <div className="flex items-center justify-between mb-1">
           <div className="flex items-center gap-2 min-w-0">
@@ -426,7 +426,9 @@ export default function App() {
           }} />
       )}
 
-      <nav className="fixed bottom-0 left-0 right-0" style={{ background: C.card, borderTop: `1px solid ${C.line}` }}>
+      {/* 아이폰 홈 인디케이터가 탭을 가리지 않도록 그만큼 아래에 여백을 둡니다. */}
+      <nav className="fixed bottom-0 left-0 right-0"
+        style={{ background: C.card, borderTop: `1px solid ${C.line}`, paddingBottom: 'env(safe-area-inset-bottom, 0px)' }}>
         <div className="max-w-3xl mx-auto grid grid-cols-3">
           <TabButton active={tab === 'diary'} onClick={() => setTab('diary')} icon={<BookOpen size={18} />} label="다이어리" />
           <TabButton active={tab === 'timer'} onClick={() => setTab('timer')} icon={<TimerIcon size={18} />} label="타이머" />
@@ -467,7 +469,7 @@ function BackupReminder({ state, onBackup, onSnooze }) {
 function TabButton({ active, onClick, icon, label }) {
   return (
     <button onClick={onClick}
-      className="flex flex-col items-center gap-1 py-3 focus:outline-none focus-visible:ring-2 focus-visible:ring-gray-800"
+      className="flex flex-col items-center gap-1 py-5 focus:outline-none focus-visible:ring-2 focus-visible:ring-gray-800"
       style={{ color: active ? C.teal : C.inkSoft }}>
       {icon}<span className="text-xs" style={{ fontWeight: active ? 600 : 400 }}>{label}</span>
     </button>
