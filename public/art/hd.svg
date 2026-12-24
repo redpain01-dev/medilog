@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" role="img" aria-label="Hyperdoctor">
+  <title>Hyperdoctor</title>
+  <defs>
+    <mask id="hd-mark-cream" maskUnits="userSpaceOnUse" x="0" y="0" width="64" height="64">
+      <g fill="none" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M10 12V52M10 32H26M26 12V52M26 12h8a20 20 0 0 1 0 40h-8" stroke="#fff" stroke-width="12"/>
+        <path d="M10 12V52M10 32H26M26 12V52M26 12h8a20 20 0 0 1 0 40h-8" stroke="#000" stroke-width="3.5"/>
+        <path d="M41 23v7M37.5 26.5h7" stroke="#fff" stroke-width="2.8"/>
+      </g>
+    </mask>
+  </defs>
+  <rect width="64" height="64" fill="#F3F1E9" mask="url(#hd-mark-cream)"/>
+</svg>

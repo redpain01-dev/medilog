@@ -1,28 +1,27 @@
 import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import {
   Play, Pause, Square, RotateCcw, ChevronLeft, ChevronRight, ChevronDown, ChevronUp,
-  BookOpen, Timer as TimerIcon, BarChart3, Stethoscope, Download, Upload, X,
+  BookOpen, Timer as TimerIcon, Search, Download, Upload, X,
   Settings, Bell, BellOff, HelpCircle, Plus, Check, Trash2, LayoutGrid, ListChecks, PenLine,
-  Mic, Square as StopIcon, CopyPlus, BookmarkPlus, MessageSquare,
+  Mic, Square as StopIcon, CopyPlus, BookmarkPlus,
   ShieldAlert, Share2, Copy, Clock,
 } from 'lucide-react';
+import { Touch, useTouch, usePulse, TouchSettings } from './Touch';
+import { MonthDiary, RecordSearch } from './MonthDiary';
+import { pad, keyOf, WEEKDAYS, fmtClock, fmtDuration, startOfWeek, addDays, sameDay, uid,
+  getLinkedDiaryState, normalizeEntry, normalizeBlock, normalizeNote, weekKeyOf, monthKeyOf,
+  SUGGESTED_TAGS } from './diary';
 
 // ============================================================
 //  Hyperdoctor MediLog
 //  medilog.hyperdoctor.app
 // ============================================================
 const C = {
-  paper: '#F3F1E9',
-  card: '#FCFBF6',
-  line: '#DBD6C7',
-  ink: '#22303A',
-  inkSoft: '#68737C',
-  teal: '#2E7D6E',
-  clay: '#C1502E',
-  amber: '#D98A2B',
+  paper: '#f2f7f9', card: '#ffffff', line: '#d9e5e9', ink: '#162f40',
+  inkSoft: '#597184', teal: '#007d79', clay: '#cd5448', amber: '#b6690b',
 };
-const MONO = "'IBM Plex Mono', ui-monospace, monospace";
-const SANS = "'IBM Plex Sans', ui-sans-serif, system-ui, sans-serif";
+const SANS = 'Pretendard, -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Noto Sans KR", system-ui, sans-serif';
+const MONO = SANS;
 
 // ============================================================
 //  저장소 어댑터
@@ -45,100 +44,6 @@ const store = {
     return true;
   },
 };
-
-// ============================================================
-//  유틸
-// ============================================================
-const pad = (n) => String(n).padStart(2, '0');
-const keyOf = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
-const WEEKDAYS = ['일', '월', '화', '수', '목', '금', '토'];
-
-function fmtClock(sec) {
-  const s = Math.max(0, Math.floor(sec));
-  const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), ss = s % 60;
-  return h > 0 ? `${pad(h)}:${pad(m)}:${pad(ss)}` : `${pad(m)}:${pad(ss)}`;
-}
-function fmtDuration(sec) {
-  const m = Math.round(sec / 60);
-  if (m < 60) return `${m}분`;
-  const h = Math.floor(m / 60), mm = m % 60;
-  return mm === 0 ? `${h}시간` : `${h}시간 ${mm}분`;
-}
-function startOfWeek(d) {
-  const x = new Date(d);
-  x.setDate(x.getDate() - ((x.getDay() + 6) % 7));
-  x.setHours(0, 0, 0, 0);
-  return x;
-}
-const addDays = (d, n) => { const x = new Date(d); x.setDate(x.getDate() + n); return x; };
-const sameDay = (a, b) => keyOf(a) === keyOf(b);
-const uid = () => `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
-
-function getLinkedDiaryState() {
-  const fallback = { date: new Date(), view: 'day', hasDeepLink: false };
-  if (typeof window === 'undefined') return fallback;
-
-  const params = new URLSearchParams(window.location.search);
-  const rawDate = params.get('date');
-  const rawView = params.get('view');
-  let date = fallback.date;
-
-  if (/^\d{4}-\d{2}-\d{2}$/.test(rawDate || '')) {
-    const [year, month, day] = rawDate.split('-').map(Number);
-    const parsed = new Date(year, month - 1, day);
-    if (
-      parsed.getFullYear() === year &&
-      parsed.getMonth() === month - 1 &&
-      parsed.getDate() === day
-    ) {
-      date = parsed;
-    }
-  }
-
-  return {
-    date,
-    view: ['day', 'week', 'month'].includes(rawView) ? rawView : 'day',
-    hasDeepLink: params.has('date') || params.has('view'),
-  };
-}
-
-// 예전 저장 형식(문자열, 태그만 있던 형식)과의 호환을 유지합니다.
-function normalizeEntry(v) {
-  if (!v) return { text: '', tags: [], todos: [], blocks: {} };
-  if (typeof v === 'string') return { text: v, tags: [], todos: [], blocks: {} };
-  return {
-    text: v.text || '',
-    tags: Array.isArray(v.tags) ? v.tags : [],
-    todos: Array.isArray(v.todos) ? v.todos : [],
-    blocks: v.blocks && typeof v.blocks === 'object' ? v.blocks : {},
-  };
-}
-
-const SUGGESTED_TAGS = ['외래', '병동', '당직', '응급', '수술', '회의', '연구', '학회'];
-
-// 구글 폼을 만든 뒤 아래 주소만 바꾸면 '의견 보내기' 버튼이 연결됩니다.
-const FEEDBACK_URL = '';
-
-// 주/월 메모는 일별 기록과 분리된 별도 저장소에 보관합니다.
-const weekKeyOf = (d) => `W:${keyOf(startOfWeek(d))}`;
-const monthKeyOf = (d) => `M:${d.getFullYear()}-${pad(d.getMonth() + 1)}`;
-
-function normalizeNote(v) {
-  if (!v) return { text: '', goals: [], carryDismissed: false };
-  if (typeof v === 'string') return { text: v, goals: [], carryDismissed: false };
-  return {
-    text: v.text || '',
-    goals: Array.isArray(v.goals) ? v.goals : [],
-    carryDismissed: !!v.carryDismissed,
-  };
-}
-
-// 시간 블록 한 칸: 예전엔 문자열이었고 지금은 { text, done } 입니다.
-function normalizeBlock(v) {
-  if (!v) return { text: '', done: false };
-  if (typeof v === 'string') return { text: v, done: false };
-  return { text: v.text || '', done: !!v.done };
-}
 
 // ============================================================
 //  백업 알림
@@ -223,6 +128,11 @@ function notify(title, body) {
 // ============================================================
 export default function App() {
   const [initialDiaryState] = useState(getLinkedDiaryState);
+  const { prefs, pulse, change } = useTouch();
+  const [settings, setSettings] = useState(false);
+  const [search, setSearch] = useState(false);
+  const [range, setRange] = useState(initialDiaryState.view);
+  const [timerActive, setTimerActive] = useState(false);
   const [tab, setTab] = useState('diary');
   const [diary, setDiary] = useState({});
   const [sessions, setSessions] = useState([]);
@@ -242,10 +152,9 @@ export default function App() {
     let on = true;
     (async () => {
       try {
-        const [d, s, o, tpl, nt, bm] = await Promise.all([
+        const [d, s, tpl, nt, bm] = await Promise.all([
           store.get('diary-entries').catch(() => null),
           store.get('timer-sessions').catch(() => null),
-          store.get('onboarded-v1').catch(() => null),
           store.get('block-templates').catch(() => null),
           store.get('period-notes').catch(() => null),
           store.get('backup-meta').catch(() => null),
@@ -259,12 +168,11 @@ export default function App() {
         if (on && tpl) setTemplates(JSON.parse(tpl));
         if (on && nt) setNotes(JSON.parse(nt));
         if (on && bm) setBackupMeta(normalizeBackupMeta(JSON.parse(bm)));
-        if (on && !o && !initialDiaryState.hasDeepLink) setShowTour(true);
-      } catch (e) { if (on && !initialDiaryState.hasDeepLink) setShowTour(true); }
+      } catch { if (on) setSaveErr(true); }
       finally { if (on) setLoading(false); }
     })();
     return () => { on = false; };
-  }, [initialDiaryState.hasDeepLink]);
+  }, []);
 
   const saveDiary = useCallback(async (next) => {
     setDiary(next);
@@ -318,11 +226,12 @@ export default function App() {
 
   const recordSession = useCallback((s) => { saveSessions([...sessions, s]); }, [sessions, saveSessions]);
 
-  const finishTour = async (goTimer) => {
-    setShowTour(false);
-    try { await store.set('onboarded-v1', '1'); } catch (e) { /* 무시 */ }
-    if (goTimer) setTab('timer');
-  };
+  const finishTour = () => setShowTour(false);
+  function openTab(next) {
+    if (next !== tab) pulse('tick');
+    setTab(next);
+    window.scrollTo(0, 0);
+  }
 
   const requestNotif = async () => {
     if (typeof Notification === 'undefined') return;
@@ -339,39 +248,25 @@ export default function App() {
   }
 
   return (
-    <div style={{ background: C.paper, fontFamily: SANS, color: C.ink }} className="min-h-screen w-full">
-      <style>{`
-        @import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600;700&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap');
-        * { -webkit-tap-highlight-color: transparent; }
-        textarea, input { font-family: ${SANS}; }
-        @keyframes ml-flash { 0%,100% { opacity: 0; } 50% { opacity: 0.55; } }
-        .ml-flash { animation: ml-flash 0.55s steps(1,end) infinite; }
-        @media (prefers-reduced-motion: reduce) { .ml-flash { animation: none; opacity: 0.3; } }
-      `}</style>
-
-      <div className="max-w-3xl mx-auto px-4 pb-36 pt-8">
-        {/* 헤더 */}
-        <div className="flex items-center justify-between mb-1">
-          <div className="flex items-center gap-2 min-w-0">
-            <Stethoscope size={18} style={{ color: C.teal }} className="shrink-0" />
-            <span style={{ fontFamily: MONO, color: C.teal }} className="text-sm font-bold tracking-tight">Hyperdoctor</span>
-            <span style={{ fontFamily: MONO }} className="text-sm font-semibold">MediLog</span>
-          </div>
-          <div className="flex items-center gap-1.5 shrink-0">
-            <button onClick={() => setShowTour(true)} aria-label="사용법 보기"
-              className="p-1.5 rounded focus:outline-none focus-visible:ring-2 focus-visible:ring-gray-800"
-              style={{ border: `1px solid ${C.line}`, color: C.inkSoft }}><HelpCircle size={14} /></button>
-            <button onClick={() => setShowBackup(true)}
-              className="flex items-center gap-1 text-xs px-2.5 py-1.5 rounded focus:outline-none focus-visible:ring-2 focus-visible:ring-gray-800"
-              style={{ border: `1px solid ${C.line}`, color: C.inkSoft }}>
-              <Settings size={13} /> 백업
-            </button>
-          </div>
+    <Touch.Provider value={pulse}>
+    <div className={`medilog ${prefs.motion ? '' : 'aa-still'}`} style={{ fontFamily: SANS }}>
+      <header className="masthead">
+        <div className="brand">
+          <span className="brand-mark"><img alt="" src="/art/hd.svg"/></span>
+          <div><small>Hyperdoctor</small>MediLog</div>
         </div>
-        <p style={{ color: C.inkSoft }} className="text-xs mb-4">진료 사이의 시간을 기록하고, 하루를 남기는 다이어리</p>
-
+        <div className="tools">
+          <button aria-label="기록 검색" title="기록 검색" onClick={() => setSearch(true)}><Search/></button>
+          <button aria-label="사용법 보기" title="사용법 보기" onClick={() => setShowTour(true)}><HelpCircle/></button>
+          <button aria-label="터치 설정" title="터치 설정" onClick={() => setSettings(true)}><Settings/></button>
+          <button className="backup-key" onClick={() => setShowBackup(true)}>
+            <img src="/art/folder.svg" alt=""/>백업
+          </button>
+        </div>
+      </header>
+      <main className={tab === 'diary' && range === 'month' ? 'wide' : 'compact'}>
         {/* 알림 권한 배너 */}
-        {notifPerm === 'default' && (
+        {tab === 'timer' && notifPerm === 'default' && (
           <div className="rounded-md p-3 mb-4 flex items-center gap-3" style={{ background: C.card, border: `1px solid ${C.line}` }}>
             <Bell size={16} style={{ color: C.teal }} className="shrink-0" />
             <div className="flex-1 text-xs" style={{ color: C.inkSoft }}>
@@ -382,7 +277,7 @@ export default function App() {
               style={{ background: C.teal, color: '#fff' }}>알림 켜기</button>
           </div>
         )}
-        {notifPerm === 'denied' && (
+        {tab === 'timer' && notifPerm === 'denied' && (
           <div className="rounded-md p-3 mb-4 flex items-center gap-2 text-xs" style={{ background: C.card, border: `1px solid ${C.line}`, color: C.inkSoft }}>
             <BellOff size={14} className="shrink-0" />
             알림이 차단돼 있어요. 브라우저 주소창의 자물쇠 아이콘에서 알림을 허용할 수 있습니다.
@@ -396,21 +291,22 @@ export default function App() {
         {saveErr && <div className="text-xs mb-4" style={{ color: C.clay }}>저장에 실패했어요 — 이 화면에서는 계속 사용할 수 있어요.</div>}
 
         {tab === 'diary' && <DiaryView diary={diary} sessions={sessions} selectedDate={selectedDate} setSelectedDate={setSelectedDate}
-          initialRange={initialDiaryState.view}
+          range={range} setRange={setRange}
           onSaveDiary={saveDiary} templates={templates} onSaveTemplates={saveTemplates}
           notes={notes} onSaveNotes={saveNotes} />}
-        {tab === 'timer' && <TimerView onRecord={recordSession} todaySessions={sessions.filter(s => s.date === keyOf(new Date()))} notifPerm={notifPerm} />}
+        <TimerView hidden={tab !== 'timer'} onActive={setTimerActive} onRecord={recordSession} todaySessions={sessions.filter(s => s.date === keyOf(new Date()))} notifPerm={notifPerm} />
         {tab === 'stats' && <StatsView sessions={sessions} diary={diary} />}
-
-        <AdSlot />
 
         <footer className="mt-6 text-center text-xs" style={{ color: C.inkSoft }}>
           <a href="/privacy.html" className="underline">개인정보처리방침</a>
           <span className="mx-2">·</span>
           <span>Hyperdoctor MediLog</span>
         </footer>
-      </div>
+      </main>
 
+      {settings && <TouchSettings prefs={prefs} change={change} onClose={() => setSettings(false)} />}
+      {search && <RecordSearch diary={diary} sessions={sessions} onClose={() => setSearch(false)}
+        onPick={date => { setSearch(false); setSelectedDate(date); setRange('day'); openTab('diary'); }} />}
       {showTour && <Onboarding onFinish={finishTour} />}
       {showBackup && (
         <BackupPanel
@@ -427,15 +323,13 @@ export default function App() {
       )}
 
       {/* 아이폰 홈 인디케이터가 탭을 가리지 않도록 그만큼 아래에 여백을 둡니다. */}
-      <nav className="fixed bottom-0 left-0 right-0"
-        style={{ background: C.card, borderTop: `1px solid ${C.line}`, paddingBottom: 'env(safe-area-inset-bottom, 0px)' }}>
-        <div className="max-w-3xl mx-auto grid grid-cols-3">
-          <TabButton active={tab === 'diary'} onClick={() => setTab('diary')} icon={<BookOpen size={18} />} label="다이어리" />
-          <TabButton active={tab === 'timer'} onClick={() => setTab('timer')} icon={<TimerIcon size={18} />} label="타이머" />
-          <TabButton active={tab === 'stats'} onClick={() => setTab('stats')} icon={<BarChart3 size={18} />} label="통계" />
-        </div>
+      <nav className="dock" aria-label="메인 메뉴">
+        <TabButton active={tab === 'diary'} onClick={() => openTab('diary')} icon={<img src="/art/note.svg" alt=""/>} label="다이어리" />
+        <TabButton active={tab === 'timer'} onClick={() => openTab('timer')} icon={<img className={timerActive ? "active-clock" : ""} src="/art/timer.svg" alt=""/>} label="타이머" />
+        <TabButton active={tab === 'stats'} onClick={() => openTab('stats')} icon={<i className="bars"><i/><i/><i/></i>} label="통계" />
       </nav>
     </div>
+    </Touch.Provider>
   );
 }
 
@@ -444,14 +338,13 @@ function BackupReminder({ state, onBackup, onSnooze }) {
     ? `마지막 백업 후 ${state.daysSince}일 지났어요`
     : '아직 한 번도 백업하지 않았어요';
   return (
-    <div className="rounded-md p-3 mb-4 flex items-start gap-3"
+    <div className="reminder rounded-md p-3 mb-4 flex items-start gap-3"
       style={{ background: C.card, border: `1px solid ${C.amber}` }}>
       <ShieldAlert size={16} style={{ color: C.amber }} className="shrink-0 mt-0.5" />
       <div className="flex-1 min-w-0">
         <div className="text-xs font-semibold mb-1">{headline}</div>
         <p className="text-xs leading-relaxed" style={{ color: C.inkSoft }}>
-          기록은 이 브라우저 안에만 있습니다. 방문기록을 지우거나 기기를 바꾸면 그대로 사라져요.
-          파일로 내보내 두면 나중에 어느 기기에서든 되돌릴 수 있습니다.
+          이 브라우저에만 저장된 기록을 JSON 파일로 보관하세요.
         </p>
         <div className="flex flex-wrap gap-2 mt-2.5">
           <button onClick={onBackup}
@@ -468,10 +361,8 @@ function BackupReminder({ state, onBackup, onSnooze }) {
 
 function TabButton({ active, onClick, icon, label }) {
   return (
-    <button onClick={onClick}
-      className="flex flex-col items-center gap-1 py-5 focus:outline-none focus-visible:ring-2 focus-visible:ring-gray-800"
-      style={{ color: active ? C.teal : C.inkSoft }}>
-      {icon}<span className="text-xs" style={{ fontWeight: active ? 600 : 400 }}>{label}</span>
+    <button onClick={onClick} aria-current={active ? 'page' : undefined}>
+      <span>{icon}{label}</span>
     </button>
   );
 }
@@ -482,8 +373,8 @@ function TabButton({ active, onClick, icon, label }) {
 const TOUR_STEPS = [
   {
     icon: <BookOpen size={24} />,
-    title: '화면은 아래 세 개 탭으로 나뉘어요',
-    body: '화면 맨 아래에 탭 세 개가 항상 붙어 있습니다.\n\n· 왼쪽 [다이어리] — 시간 블록, 할 일, 일지를 적는 곳입니다. 앱을 켜면 여기가 먼저 열려요.\n· 가운데 [타이머] — 2분·3분·5분 진료 타이머와 스톱워치가 있습니다.\n· 오른쪽 [통계] — 주간·월간 기록을 모아서 보여줍니다.\n\n다이어리 안에서는 위쪽 [일 / 주 / 월] 버튼으로 기간을 바꿉니다.',
+    title: '달력에서 하루를 시작하세요',
+    body: '날짜를 누르면 그날의 할 일과 기록을 볼 수 있어요. 선택한 날짜를 한 번 더 누르면 일간 다이어리가 열립니다.\n\n달력을 좌우로 밀어 달을 바꾸고, 돋보기로 지난 기록을 검색하세요. 상단 설정에서 햅틱과 조작음을 조절할 수 있어요.\n\n하단 탭에서 타이머와 통계를 열 수 있습니다.',
   },
   {
     icon: <LayoutGrid size={24} />,
@@ -493,12 +384,12 @@ const TOUR_STEPS = [
   {
     icon: <TimerIcon size={24} />,
     title: '3분·5분 진료 타이머',
-    body: '타이머 탭에서 3분·5분·10분 진료 타이머를 바로 켤 수 있습니다. 종료되면 소리·화면 깜빡임·진동으로 알려드리고, 실행 중에는 화면이 꺼지지 않습니다.',
+    body: '타이머 탭에서 3분·5분·10분 진료 타이머를 바로 켤 수 있습니다. 종료되면 소리·화면 안내·진동으로 알려드리고, 실행 중에는 화면이 꺼지지 않습니다.',
   },
   {
     icon: <ListChecks size={24} />,
     title: '오늘의 할 일',
-    body: '날짜별로 할 일을 적고 체크합니다. 진료 사이에 처리해야 할 짧은 일들을 놓치지 않도록 하루 단위로만 가볍게 관리합니다.',
+    body: '월간 달력 아래에서 할 일을 추가하고 체크하세요. 할 일 오른쪽 손잡이를 다른 날짜로 끌거나, 손잡이를 누르고 날짜를 고르면 일정을 옮길 수 있습니다.',
   },
   {
     icon: <PenLine size={24} />,
@@ -531,7 +422,7 @@ function Onboarding({ onFinish }) {
                 style={{ width: n === i ? 20 : 8, background: n === i ? C.teal : C.line, transition: 'width .2s' }} />
             ))}
           </div>
-          <button onClick={() => onFinish(false)} className="text-xs" style={{ color: C.inkSoft }}>건너뛰기</button>
+          <button onClick={onFinish} className="text-xs" style={{ color: C.inkSoft }}>건너뛰기</button>
         </div>
 
         <div className="mb-3" style={{ color: C.teal }}>{step.icon}</div>
@@ -544,15 +435,15 @@ function Onboarding({ onFinish }) {
               className="px-4 py-2 rounded text-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-gray-800"
               style={{ border: `1px solid ${C.line}`, color: C.inkSoft }}>이전</button>
           )}
-          <button onClick={() => (last ? onFinish(true) : setI(i + 1))}
+          <button onClick={() => (last ? onFinish() : setI(i + 1))}
             className="flex-1 px-4 py-2.5 rounded text-sm font-medium focus:outline-none focus-visible:ring-2 focus-visible:ring-gray-800"
             style={{ background: C.teal, color: '#fff' }}>
-            {last ? '시작하기 · 다시 보지 않기' : '다음'}
+            {last ? '다이어리로 돌아가기' : '다음'}
           </button>
         </div>
         {last && (
           <p className="text-xs mt-3 text-center" style={{ color: C.inkSoft }}>
-            이 안내는 다음부터 표시되지 않습니다. 상단 ? 버튼으로 언제든 다시 볼 수 있어요.
+            상단 도움말에서 언제든 다시 볼 수 있어요.
           </p>
         )}
       </div>
@@ -563,27 +454,33 @@ function Onboarding({ onFinish }) {
 // ============================================================
 //  다이어리
 // ============================================================
-function DiaryView({ diary, sessions, selectedDate, setSelectedDate, initialRange, onSaveDiary, templates, onSaveTemplates, notes, onSaveNotes }) {
-  const [range, setRange] = useState(initialRange);
+function DiaryView({ diary, sessions, selectedDate, setSelectedDate, range, setRange, onSaveDiary, templates, onSaveTemplates, notes, onSaveNotes }) {
+  const pulse = usePulse();
+  function openDay(date) {
+    setSelectedDate(date);
+    setRange('day');
+    pulse('drop');
+    window.scrollTo(0, 0);
+  }
   return (
     <div>
-      <div className="flex items-center justify-between mb-4">
-        <h1 className="text-2xl font-semibold">다이어리</h1>
-        <div className="flex rounded-md overflow-hidden" style={{ border: `1px solid ${C.line}` }}>
-          {[['day', '일'], ['week', '주'], ['month', '월']].map(([v, lbl]) => (
-            <button key={v} onClick={() => setRange(v)}
-              className="px-3 py-1.5 text-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-gray-800"
-              style={{ background: range === v ? C.ink : 'transparent', color: range === v ? C.paper : C.inkSoft, fontFamily: MONO }}>{lbl}</button>
+      <div className="diary-bar">
+        <h1>다이어리</h1>
+        <div className="segments" role="group" aria-label="다이어리 보기">
+          {[['month', '월간'], ['week', '주간'], ['day', '일간']].map(([v, lbl]) => (
+            <button key={v} aria-pressed={range === v} onClick={() => {
+              if (range !== v) { setRange(v); pulse('tick'); }
+            }}><span>{lbl}</span></button>
           ))}
         </div>
       </div>
-      {range === 'day' && <DayDiary diary={diary} sessions={sessions} selectedDate={selectedDate} setSelectedDate={setSelectedDate}
+      {range === 'day' && <DayDiary key={keyOf(selectedDate)} diary={diary} sessions={sessions} selectedDate={selectedDate} setSelectedDate={setSelectedDate}
         onSaveDiary={onSaveDiary} templates={templates} onSaveTemplates={onSaveTemplates}
         notes={notes} onSaveNotes={onSaveNotes} />}
       {range === 'week' && <WeekDiary diary={diary} sessions={sessions} selectedDate={selectedDate} setSelectedDate={setSelectedDate}
-        notes={notes} onSaveNotes={onSaveNotes} onOpenDay={(d) => { setSelectedDate(d); setRange('day'); }} />}
-      {range === 'month' && <MonthDiary diary={diary} sessions={sessions} selectedDate={selectedDate} setSelectedDate={setSelectedDate}
-        notes={notes} onSaveNotes={onSaveNotes} onOpenDay={(d) => { setSelectedDate(d); setRange('day'); }} />}
+        notes={notes} onSaveNotes={onSaveNotes} onOpenDay={openDay} />}
+      {range === 'month' && <MonthDiary onSaveDiary={onSaveDiary} PeriodNotes={PeriodNotes} diary={diary} sessions={sessions} selectedDate={selectedDate} setSelectedDate={setSelectedDate}
+        notes={notes} onSaveNotes={onSaveNotes} onOpenDay={openDay} />}
     </div>
   );
 }
@@ -591,12 +488,13 @@ function DiaryView({ diary, sessions, selectedDate, setSelectedDate, initialRang
 const secOfDay = (sessions, k) => sessions.filter(s => s.date === k).reduce((a, s) => a + s.durationSec, 0);
 
 function DayDiary({ diary, sessions, selectedDate, setSelectedDate, onSaveDiary, templates, onSaveTemplates, notes, onSaveNotes }) {
+  const pulse = usePulse();
   const k = keyOf(selectedDate);
   const entry = normalizeEntry(diary[k]);
   const [draft, setDraft] = useState(entry.text);
   const [dirty, setDirty] = useState(false);
   const [tagInput, setTagInput] = useState('');
-  useEffect(() => { setDraft(normalizeEntry(diary[k]).text); setDirty(false); setTagInput(''); }, [k]);
+  useEffect(() => { setDraft(entry.text); setDirty(false); setTagInput(''); }, [k, entry.text]);
 
   const isToday = sameDay(selectedDate, new Date());
   const daySessions = useMemo(
@@ -622,16 +520,16 @@ function DayDiary({ diary, sessions, selectedDate, setSelectedDate, onSaveDiary,
   return (
     <div>
       <div className="flex items-center justify-between mb-4">
-        <button onClick={() => setSelectedDate(addDays(selectedDate, -1))} aria-label="이전 날"
+        <button onClick={() => { setSelectedDate(addDays(selectedDate, -1)); pulse('tick'); }} aria-label="이전 날"
           className="p-2 rounded focus:outline-none focus-visible:ring-2 focus-visible:ring-gray-800" style={{ color: C.inkSoft }}><ChevronLeft size={18} /></button>
         <div className="text-center">
           <div className="text-lg font-semibold" style={{ fontFamily: MONO }}>
             {selectedDate.getFullYear()}.{pad(selectedDate.getMonth() + 1)}.{pad(selectedDate.getDate())}
             <span className="ml-2 text-sm" style={{ color: C.inkSoft }}>({WEEKDAYS[selectedDate.getDay()]})</span>
           </div>
-          {!isToday && <button onClick={() => setSelectedDate(new Date())} className="text-xs underline mt-0.5" style={{ color: C.teal }}>오늘로</button>}
+          {!isToday && <button onClick={() => { setSelectedDate(new Date()); pulse('tick'); }} className="text-xs underline mt-0.5" style={{ color: C.teal }}>오늘로</button>}
         </div>
-        <button onClick={() => setSelectedDate(addDays(selectedDate, 1))} aria-label="다음 날"
+        <button onClick={() => { setSelectedDate(addDays(selectedDate, 1)); pulse('tick'); }} aria-label="다음 날"
           className="p-2 rounded focus:outline-none focus-visible:ring-2 focus-visible:ring-gray-800" style={{ color: C.inkSoft }}><ChevronRight size={18} /></button>
       </div>
 
@@ -707,6 +605,7 @@ function TodoList({ todos, onChange, title = '할 일', placeholder = '할 일 �
     onChange([...todos, { id: uid(), text: v, done: false }]);
     setText('');
   };
+  const pulse = usePulse();
   const toggle = (id) => onChange(todos.map(t => (t.id === id ? { ...t, done: !t.done } : t)));
   const remove = (id) => onChange(todos.filter(t => t.id !== id));
 
@@ -727,7 +626,7 @@ function TodoList({ todos, onChange, title = '할 일', placeholder = '할 일 �
           {todos.length === 0 && <div className="text-sm mb-2" style={{ color: C.inkSoft }}>{emptyText}</div>}
           {todos.map(t => (
             <div key={t.id} className="flex items-center gap-2.5 py-1.5">
-              <button onClick={() => toggle(t.id)} aria-label={t.done ? '완료 취소' : '완료 표시'}
+              <button onClick={() => { toggle(t.id); pulse(t.done ? "tick" : "done"); }} aria-label={t.done ? '완료 취소' : '완료 표시'}
                 className="w-5 h-5 rounded shrink-0 flex items-center justify-center focus:outline-none focus-visible:ring-2 focus-visible:ring-gray-800"
                 style={{ border: `1.5px solid ${t.done ? C.teal : C.line}`, background: t.done ? C.teal : 'transparent' }}>
                 {t.done && <Check size={13} color="#fff" />}
@@ -756,6 +655,7 @@ function TodoList({ todos, onChange, title = '할 일', placeholder = '할 일 �
 
 // ---- 일별 화면에 보이는 이번 주 목표 요약 -------------------
 function WeeklyGoalPeek({ note, onChange }) {
+  const pulse = usePulse();
   if (!note.goals || note.goals.length === 0) return null;
   const done = note.goals.filter(g => g.done).length;
   const toggle = (id) => onChange({ ...note, goals: note.goals.map(g => (g.id === id ? { ...g, done: !g.done } : g)) });
@@ -768,7 +668,7 @@ function WeeklyGoalPeek({ note, onChange }) {
       </div>
       <div className="space-y-1">
         {note.goals.map(g => (
-          <button key={g.id} onClick={() => toggle(g.id)}
+          <button key={g.id} onClick={() => { toggle(g.id); pulse(g.done ? "tick" : "done"); }}
             className="w-full flex items-center gap-2 text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-gray-800 rounded">
             <span className="w-4 h-4 rounded shrink-0 flex items-center justify-center"
               style={{ border: `1.5px solid ${g.done ? C.teal : C.line}`, background: g.done ? C.teal : 'transparent' }}>
@@ -1089,6 +989,7 @@ function TimeBlocks({ blocks, onChange, sessions, isToday, selectedDate, diary, 
 }
 
 function BlockRow({ lbl, block, onCommit, onToggleDone, onMic, listening, speechSupported, act, gran, isNow, isHourStart }) {
+  const pulse = usePulse();
   const [draft, setDraft] = useState(block.text);
   useEffect(() => { setDraft(block.text); }, [block.text, lbl]);
 
@@ -1102,7 +1003,7 @@ function BlockRow({ lbl, block, onCommit, onToggleDone, onMic, listening, speech
         style={{ fontFamily: MONO, color: isHourStart ? C.ink : C.inkSoft, fontWeight: isHourStart ? 600 : 400 }}>{lbl}</span>
 
       {/* 완료 체크박스 */}
-      <button onClick={onToggleDone} disabled={!block.text}
+      <button onClick={() => { onToggleDone(); pulse(block.done ? "tick" : "done"); }} disabled={!block.text}
         aria-label={block.done ? '완료 취소' : '완료 표시'} aria-pressed={block.done}
         className="w-5 h-5 rounded shrink-0 flex items-center justify-center focus:outline-none focus-visible:ring-2 focus-visible:ring-gray-800 disabled:opacity-30"
         style={{ border: `1.5px solid ${block.done ? C.teal : C.line}`, background: block.done ? C.teal : 'transparent' }}>
@@ -1244,6 +1145,7 @@ function TagChips({ tags }) {
 }
 
 function WeekDiary({ diary, sessions, selectedDate, setSelectedDate, onOpenDay, notes, onSaveNotes }) {
+  const pulse = usePulse();
   const start = startOfWeek(selectedDate);
   const wKey = weekKeyOf(selectedDate);
   const wNote = normalizeNote(notes[wKey]);
@@ -1269,19 +1171,19 @@ function WeekDiary({ diary, sessions, selectedDate, setSelectedDate, onOpenDay, 
   return (
     <div>
       <div className="flex items-center justify-between mb-4">
-        <button onClick={() => setSelectedDate(addDays(start, -7))} aria-label="이전 주" className="p-2 rounded" style={{ color: C.inkSoft }}><ChevronLeft size={18} /></button>
+        <button onClick={() => { setSelectedDate(addDays(selectedDate, -7)); pulse('tick'); }} aria-label="이전 주" className="p-2 rounded" style={{ color: C.inkSoft }}><ChevronLeft size={18} /></button>
         <div className="text-center text-sm" style={{ fontFamily: MONO }}>
           {pad(start.getMonth() + 1)}.{pad(start.getDate())} – {pad(days[6].getMonth() + 1)}.{pad(days[6].getDate())}
           <div className="text-xs mt-0.5" style={{ color: C.inkSoft }}>주간 합계 {fmtDuration(weekTotal)}</div>
         </div>
-        <button onClick={() => setSelectedDate(addDays(start, 7))} aria-label="다음 주" className="p-2 rounded" style={{ color: C.inkSoft }}><ChevronRight size={18} /></button>
+        <button onClick={() => { setSelectedDate(addDays(selectedDate, 7)); pulse('tick'); }} aria-label="다음 주" className="p-2 rounded" style={{ color: C.inkSoft }}><ChevronRight size={18} /></button>
       </div>
 
       {showCarry && (
         <CarryOverCard pending={pending} onCarry={carryOne} onCarryAll={carryAll} onDismiss={dismissCarry} />
       )}
 
-      <PeriodNotes note={wNote} onChange={saveWeek}
+      <PeriodNotes key={wKey} note={wNote} onChange={saveWeek}
         goalTitle="이번 주 목표" goalPlaceholder="주간 목표 추가"
         goalEmpty="이번 주에 이루고 싶은 것을 적어보세요."
         memoTitle="주간 메모" memoPlaceholder="이번 주에 대해 남기고 싶은 내용을 적어보세요." />
@@ -1318,82 +1220,6 @@ function WeekDiary({ diary, sessions, selectedDate, setSelectedDate, onOpenDay, 
   );
 }
 
-function MonthDiary({ diary, sessions, selectedDate, setSelectedDate, onOpenDay, notes, onSaveNotes }) {
-  const y = selectedDate.getFullYear(), m = selectedDate.getMonth();
-  const mKey = monthKeyOf(selectedDate);
-  const mNote = normalizeNote(notes[mKey]);
-  const lead = new Date(y, m, 1).getDay(); // 일요일 시작
-  const daysInMonth = new Date(y, m + 1, 0).getDate();
-  const cells = [...Array(lead).fill(null), ...Array.from({ length: daysInMonth }, (_, i) => new Date(y, m, i + 1))];
-  const real = cells.filter(Boolean);
-  const monthTotal = real.reduce((a, d) => a + secOfDay(sessions, keyOf(d)), 0);
-  const maxSec = Math.max(1, ...real.map(d => secOfDay(sessions, keyOf(d))));
-
-  const tagCounts = useMemo(() => {
-    const counts = {};
-    real.forEach(d => normalizeEntry(diary[keyOf(d)]).tags.forEach(t => { counts[t] = (counts[t] || 0) + 1; }));
-    return Object.entries(counts).sort((a, b) => b[1] - a[1]);
-  }, [diary, y, m]);
-
-  return (
-    <div>
-      <div className="flex items-center justify-between mb-4">
-        <button onClick={() => setSelectedDate(new Date(y, m - 1, 1))} aria-label="이전 달" className="p-2 rounded" style={{ color: C.inkSoft }}><ChevronLeft size={18} /></button>
-        <div className="text-center text-sm" style={{ fontFamily: MONO }}>
-          {y}.{pad(m + 1)}<div className="text-xs mt-0.5" style={{ color: C.inkSoft }}>월간 합계 {fmtDuration(monthTotal)}</div>
-        </div>
-        <button onClick={() => setSelectedDate(new Date(y, m + 1, 1))} aria-label="다음 달" className="p-2 rounded" style={{ color: C.inkSoft }}><ChevronRight size={18} /></button>
-      </div>
-
-      <PeriodNotes note={mNote} onChange={(n) => onSaveNotes({ ...notes, [mKey]: n })}
-        goalTitle="이번 달 목표" goalPlaceholder="월간 목표 추가"
-        goalEmpty="이번 달에 이루고 싶은 것을 적어보세요."
-        memoTitle="월간 메모" memoPlaceholder="이번 달에 대해 남기고 싶은 내용을 적어보세요." />
-
-      <div className="text-xs tracking-widest uppercase mb-2" style={{ fontFamily: MONO, color: C.inkSoft }}>달력</div>
-      <div className="grid grid-cols-7 gap-1 mb-1">
-        {['일', '월', '화', '수', '목', '금', '토'].map((w, i) => (
-          <div key={w} className="text-center text-xs" style={{ color: i === 0 ? C.clay : C.inkSoft }}>{w}</div>
-        ))}
-      </div>
-      <div className="grid grid-cols-7 gap-1">
-        {cells.map((d, i) => {
-          if (!d) return <div key={i} />;
-          const k = keyOf(d), sec = secOfDay(sessions, k), e = normalizeEntry(diary[k]);
-          const hasDiary = !!e.text || e.tags.length > 0 || e.todos.length > 0 || Object.keys(e.blocks).length > 0;
-          const isToday = sameDay(d, new Date());
-          const intensity = sec > 0 ? 0.2 + 0.8 * (sec / maxSec) : 0;
-          return (
-            <button key={k} onClick={() => onOpenDay(d)}
-              className="aspect-square rounded-md flex items-center justify-center relative focus:outline-none focus-visible:ring-2 focus-visible:ring-gray-800 hover:opacity-90"
-              style={{ background: sec > 0 ? `rgba(46,125,110,${intensity})` : C.card, border: `1px solid ${isToday ? C.teal : C.line}` }}>
-              <span className="text-sm" style={{ fontFamily: MONO, color: intensity > 0.55 ? C.paper : C.ink }}>{d.getDate()}</span>
-              {hasDiary && <span className="absolute bottom-1 w-1.5 h-1.5 rounded-full" style={{ background: intensity > 0.55 ? C.paper : C.clay }} />}
-            </button>
-          );
-        })}
-      </div>
-      <div className="flex items-center gap-4 mt-3 text-xs" style={{ color: C.inkSoft }}>
-        <span className="flex items-center gap-1"><span className="w-3 h-3 rounded" style={{ background: 'rgba(46,125,110,0.7)' }} /> 기록 시간</span>
-        <span className="flex items-center gap-1"><span className="w-1.5 h-1.5 rounded-full" style={{ background: C.clay }} /> 일지 작성</span>
-      </div>
-
-      {tagCounts.length > 0 && (
-        <div className="mt-5">
-          <div className="text-xs tracking-widest uppercase mb-2" style={{ fontFamily: MONO, color: C.inkSoft }}>이 달의 태그</div>
-          <div className="flex flex-wrap gap-1.5">
-            {tagCounts.map(([t, n]) => (
-              <span key={t} className="text-xs px-2.5 py-1 rounded-full" style={{ background: 'rgba(46,125,110,0.12)', color: C.teal, fontFamily: MONO }}>
-                #{t} <span style={{ color: C.inkSoft }}>{n}</span>
-              </span>
-            ))}
-          </div>
-        </div>
-      )}
-    </div>
-  );
-}
-
 // ============================================================
 //  타이머
 // ============================================================
@@ -1405,13 +1231,15 @@ const PRESETS = {
   focus: [{ label: '15분 집중', sec: 900 }, { label: '25분 집중', sec: 1500 }, { label: '45분 집중', sec: 2700 }],
 };
 
-function TimerView({ onRecord, todaySessions, notifPerm }) {
+function TimerView({ hidden, onActive, onRecord, todaySessions, notifPerm }) {
+  const pulse = usePulse();
   const [mode, setMode] = useState('countdown');
   const [targetSec, setTargetSec] = useState(180);
   const [presetLabel, setPresetLabel] = useState('3분 진료');
   const [presetType, setPresetType] = useState('consult');
   const [customLabel, setCustomLabel] = useState('');
   const [running, setRunning] = useState(false);
+  useEffect(() => onActive(running), [running, onActive]);
   const [elapsed, setElapsed] = useState(0);
   const [flashing, setFlashing] = useState(false);
   const startRef = useRef(null), baseRef = useRef(0), firedRef = useRef(false);
@@ -1488,17 +1316,17 @@ function TimerView({ onRecord, todaySessions, notifPerm }) {
     }
     reset();
   };
-  const applyPreset = (p, type) => { setMode('countdown'); setTargetSec(p.sec); setPresetLabel(p.label); setPresetType(type); reset(); };
+  const applyPreset = (p, type) => { if (presetLabel !== p.label || running || elapsed > 0) pulse('tick'); setMode('countdown'); setTargetSec(p.sec); setPresetLabel(p.label); setPresetType(type); reset(); };
   const applyStopwatch = () => { setMode('stopwatch'); setPresetLabel('스톱워치'); setPresetType('stopwatch'); reset(); };
 
-  const dialColor = mode === 'stopwatch' ? C.inkSoft : (presetType === 'consult' ? C.clay : C.teal);
-  const progress = mode === 'countdown' ? Math.min(1, elapsed / targetSec) : (elapsed % 60) / 60;
+  const dialColor = mode === 'stopwatch' ? C.inkSoft : C.teal;
+  const progress = mode === 'countdown' ? Math.max(0, 1 - elapsed / targetSec) : (elapsed % 60) / 60;
 
   return (
-    <div>
+    <>
       {flashing && <div className="ml-flash fixed inset-0 pointer-events-none z-40" style={{ background: C.clay }} aria-hidden="true" />}
       {flashing && (
-        <div className="fixed inset-x-0 top-0 z-50 flex justify-center px-4 pt-4">
+        <div role="alert" className="timer-alert fixed inset-x-0 top-0 z-50 flex justify-center px-4 pt-4">
           <button onClick={() => setFlashing(false)}
             className="flex items-center gap-2 px-4 py-2.5 rounded-full text-sm font-medium shadow-lg focus:outline-none focus-visible:ring-2 focus-visible:ring-white"
             style={{ background: C.ink, color: C.paper }}>
@@ -1507,6 +1335,7 @@ function TimerView({ onRecord, todaySessions, notifPerm }) {
         </div>
       )}
 
+      <div className="timer-view" hidden={hidden}>
       <h1 className="text-2xl font-semibold mb-4">타이머</h1>
 
       <div className="rounded-md p-6 mb-5 flex flex-col items-center" style={{ background: C.card, border: `1px solid ${C.line}` }}>
@@ -1519,31 +1348,31 @@ function TimerView({ onRecord, todaySessions, notifPerm }) {
           </div>
         </Dial>
 
-        <div className="flex items-center gap-3 mt-6">
+        <div className="timer-keys flex items-center gap-3 mt-6">
           {!running ? (
-            <button onClick={start} className="flex items-center gap-1.5 px-5 py-2.5 rounded-full text-sm font-medium focus:outline-none focus-visible:ring-2 focus-visible:ring-gray-800" style={{ background: C.teal, color: '#fff' }}>
+            <button onClick={() => { start(); pulse('drop'); }} className="flex items-center gap-1.5 px-5 py-2.5 rounded-full text-sm font-medium focus:outline-none focus-visible:ring-2 focus-visible:ring-gray-800" style={{ background: C.teal, color: '#fff' }}>
               <Play size={16} /> {elapsed > 0 ? '재개' : '시작'}
             </button>
           ) : (
-            <button onClick={pause} className="flex items-center gap-1.5 px-5 py-2.5 rounded-full text-sm font-medium focus:outline-none focus-visible:ring-2 focus-visible:ring-gray-800" style={{ background: C.amber, color: '#fff' }}>
+            <button onClick={() => { pause(); pulse('pick'); }} className="flex items-center gap-1.5 px-5 py-2.5 rounded-full text-sm font-medium focus:outline-none focus-visible:ring-2 focus-visible:ring-gray-800" style={{ background: C.amber, color: '#fff' }}>
               <Pause size={16} /> 일시정지
             </button>
           )}
-          <button onClick={stopAndSave} disabled={elapsed < 1}
+          <button onClick={() => { stopAndSave(); pulse('done'); }} disabled={elapsed < 1}
             className="flex items-center gap-1.5 px-4 py-2.5 rounded-full text-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-gray-800 disabled:opacity-40"
             style={{ background: C.ink, color: C.paper }}><Square size={14} /> 종료·기록</button>
-          <button onClick={reset} aria-label="초기화" className="p-2.5 rounded-full focus:outline-none focus-visible:ring-2 focus-visible:ring-gray-800" style={{ border: `1px solid ${C.line}`, color: C.inkSoft }}>
+          <button onClick={() => { if (running || elapsed > 0) pulse('tick'); reset(); }} aria-label="초기화" className="p-2.5 rounded-full focus:outline-none focus-visible:ring-2 focus-visible:ring-gray-800" style={{ border: `1px solid ${C.line}`, color: C.inkSoft }}>
             <RotateCcw size={16} />
           </button>
         </div>
         <p className="text-xs mt-4 text-center" style={{ color: C.inkSoft }}>
-          종료 시 소리 · 화면 깜빡임 · 진동{notifPerm === 'granted' ? ' · 알림' : ''}으로 알려드려요.
+          종료 시 소리 · 화면 안내 · 진동{notifPerm === 'granted' ? ' · 알림' : ''}으로 알려드려요.
           {running && ' 실행 중에는 화면이 꺼지지 않습니다.'}
         </p>
       </div>
 
       <input type="text" value={customLabel} onChange={(e) => setCustomLabel(e.target.value)}
-        placeholder="이 세션 이름 (선택) — 비우면 프리셋 이름으로 저장"
+        placeholder="세션 이름 입력 (선택)"
         className="w-full rounded px-3 py-2 text-sm mb-5 focus:outline-none focus-visible:ring-2 focus-visible:ring-gray-800"
         style={{ background: C.card, border: `1px solid ${C.line}`, color: C.ink }} />
 
@@ -1552,7 +1381,7 @@ function TimerView({ onRecord, todaySessions, notifPerm }) {
 
       <div className="mb-5">
         <div className="text-xs tracking-widest uppercase mb-2" style={{ fontFamily: MONO, color: C.inkSoft }}>스톱워치</div>
-        <button onClick={applyStopwatch} className="px-4 py-2 rounded text-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-gray-800"
+        <button onClick={() => { if (mode !== 'stopwatch' || running || elapsed > 0) pulse('tick'); applyStopwatch(); }} className="px-4 py-2 rounded text-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-gray-800"
           style={{ border: `1px solid ${mode === 'stopwatch' ? C.ink : C.line}`, background: mode === 'stopwatch' ? C.ink : 'transparent', color: mode === 'stopwatch' ? C.paper : C.inkSoft }}>
           시간 제한 없이 측정
         </button>
@@ -1563,7 +1392,8 @@ function TimerView({ onRecord, todaySessions, notifPerm }) {
         {todaySessions.length === 0 ? '아직 기록이 없어요.' :
           `${todaySessions.length}건 · 합계 ${fmtDuration(todaySessions.reduce((a, s) => a + s.durationSec, 0))} (다이어리에서 자세히 볼 수 있어요)`}
       </div>
-    </div>
+      </div>
+    </>
   );
 }
 
@@ -1573,7 +1403,7 @@ function PresetRow({ title, color, presets, onPick, activeLabel }) {
       <div className="text-xs tracking-widest uppercase mb-2 flex items-center gap-1.5" style={{ fontFamily: MONO, color: C.inkSoft }}>
         <span className="w-2 h-2 rounded-full" style={{ background: color }} /> {title}
       </div>
-      <div className="flex flex-wrap gap-2">
+      <div className="presets flex flex-wrap gap-2">
         {presets.map(p => {
           const active = activeLabel === p.label;
           return (
@@ -1590,8 +1420,11 @@ function PresetRow({ title, color, presets, onPick, activeLabel }) {
 function Dial({ progress, color, children }) {
   const size = 220, stroke = 10, r = (size - stroke) / 2, cx = size / 2, cy = size / 2, circ = 2 * Math.PI * r;
   return (
-    <div className="relative" style={{ width: size, height: size }}>
+    <div className="relative dial" style={{ width: size, height: size }}>
       <svg width={size} height={size} className="-rotate-90">
+        {Array.from({length:60}, (_,i) => <line key={i} x1={cx} x2={cx} y1="18" y2={i%5 === 0 ? 27 : 22}
+          stroke={i%5 === 0 ? C.teal : '#bacdd6'} strokeWidth={i%5 === 0 ? 2 : 1} strokeLinecap="round"
+          transform={`rotate(${6*i} ${cx} ${cy})`}/>)}
         <circle cx={cx} cy={cy} r={r} fill="none" stroke={C.line} strokeWidth={stroke} />
         <circle cx={cx} cy={cy} r={r} fill="none" stroke={color} strokeWidth={stroke} strokeLinecap="round"
           strokeDasharray={circ} strokeDashoffset={circ * (1 - progress)} style={{ transition: 'stroke-dashoffset 0.25s linear' }} />
@@ -1605,6 +1438,7 @@ function Dial({ progress, color, children }) {
 //  통계
 // ============================================================
 function StatsView({ sessions, diary }) {
+  const pulse = usePulse();
   const [range, setRange] = useState('week');
   const data = useMemo(() => {
     const today = new Date(), n = range === 'week' ? 7 : 30, days = [];
@@ -1631,37 +1465,40 @@ function StatsView({ sessions, diary }) {
 
   return (
     <div>
-      <div className="flex items-center justify-between mb-4">
-        <h1 className="text-2xl font-semibold">통계</h1>
-        <div className="flex rounded-md overflow-hidden" style={{ border: `1px solid ${C.line}` }}>
+      <div className="diary-bar">
+        <h1>통계</h1>
+        <div className="segments" role="group" aria-label="통계 기간">
           {[['week', '주간'], ['month', '월간']].map(([v, lbl]) => (
-            <button key={v} onClick={() => setRange(v)} className="px-3 py-1.5 text-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-gray-800"
-              style={{ background: range === v ? C.ink : 'transparent', color: range === v ? C.paper : C.inkSoft, fontFamily: MONO }}>{lbl}</button>
+            <button key={v} onClick={() => { if (range !== v) pulse("tick"); setRange(v); }}
+              aria-pressed={range === v}><span>{lbl}</span></button>
           ))}
         </div>
       </div>
 
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 py-4 mb-6" style={{ borderTop: `1px solid ${C.line}`, borderBottom: `1px solid ${C.line}` }}>
+      <div className="stat-grid grid grid-cols-2 sm:grid-cols-4 gap-3 mb-5">
         <Stat label="총 기록시간" value={fmtDuration(data.totalSec)} />
         <Stat label="진료 세션" value={`${data.consultCount}`} />
         <Stat label="일지 작성일" value={`${data.diaryDays}일`} />
         <Stat label="할 일 완료" value={data.todoTotal ? `${data.todoDone}/${data.todoTotal}` : '-'} />
       </div>
 
+      <section className="plate p-5 mb-5">
       <div className="text-xs tracking-widest uppercase mb-3" style={{ fontFamily: MONO, color: C.inkSoft }}>일별 기록시간 (최근 {data.n}일)</div>
-      <div className="flex items-end gap-1 h-32 mb-6">
+      <div className="flex items-end gap-1 h-32">
         {data.days.map(d => (
-          <div key={d.key} className="flex-1 flex flex-col items-center gap-1">
+          <div key={d.key} className="flex-1 h-full flex flex-col items-center gap-1">
             <div className="w-full flex-1 flex items-end">
-              <div className="w-full rounded-t" style={{ height: `${Math.max(2, (d.sec / maxSec) * 100)}%`, background: d.sec > 0 ? C.teal : C.line, minHeight: 2 }} />
+              <div className="stat-bar w-full rounded-t" style={{ height: `${Math.max(2, (d.sec / maxSec) * 100)}%`, background: d.sec > 0 ? C.teal : C.line, minHeight: 2 }} />
             </div>
-            {(range === 'week' || d.date.getDate() % 5 === 0) && (
-              <div style={{ fontFamily: MONO, color: C.inkSoft, fontSize: 9 }}>{range === 'week' ? WEEKDAYS[d.date.getDay()] : d.date.getDate()}</div>
-            )}
+            <div className="text-xs h-4 relative" style={{ color: C.inkSoft }}>
+              <span className="absolute left-1/2 -translate-x-1/2">{range === 'week' ? WEEKDAYS[d.date.getDay()] : d.date.getDate() % 5 === 0 ? d.date.getDate() : ''}</span>
+            </div>
           </div>
         ))}
       </div>
 
+      </section>
+      <section className="plate p-5">
       <div className="text-xs tracking-widest uppercase mb-3" style={{ fontFamily: MONO, color: C.inkSoft }}>유형별 비중</div>
       {Object.keys(data.byType).length === 0 ? (
         <div className="text-sm" style={{ color: C.inkSoft }}>기록이 쌓이면 진료·집중·스톱워치 비중이 표시돼요.</div>
@@ -1681,6 +1518,7 @@ function StatsView({ sessions, diary }) {
           })}
         </div>
       )}
+      </section>
     </div>
   );
 }
@@ -1989,15 +1827,6 @@ function BackupPanel({ diary, sessions, notes, templates, meta, reminder, onSave
 
         {msg && <div className="text-xs mt-4 p-2 rounded" style={{ background: C.card, color: msg.ok ? C.teal : C.clay, border: `1px solid ${C.line}` }}>{msg.text}</div>}
       </div>
-    </div>
-  );
-}
-
-function AdSlot() {
-  return (
-    <div className="mt-8 rounded-md flex flex-col items-center justify-center text-center py-6" style={{ border: `1px dashed ${C.line}`, background: C.card }}>
-      <div className="text-xs tracking-widest uppercase" style={{ fontFamily: MONO, color: C.inkSoft }}>광고 영역</div>
-      <div className="text-xs mt-1" style={{ color: C.inkSoft }}>배포 시 이 자리에 Google AdSense가 게재됩니다</div>
     </div>
   );
 }

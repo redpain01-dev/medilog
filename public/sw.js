@@ -1,17 +1,30 @@
 // Hyperdoctor MediLog — 서비스워커
 // 앱 껍데기를 캐시해 오프라인에서도 열리게 합니다.
 // 앱을 수정해 새로 배포할 때마다 아래 버전을 올려주세요. (예: v2, v3 …)
-const CACHE = 'medilog-v8';
-const CORE = ['/', '/index.html', '/manifest.webmanifest', '/icon-192.png', '/icon-512.png'];
+const CACHE = 'medilog-v9';
+const CORE = ['/', '/index.html', '/manifest.webmanifest', '/icon-192.png', '/icon-512.png',
+  '/favicon.png', '/apple-touch-icon.png', '/diary-3d.webp', '/art/hd.svg', '/art/note.svg', '/art/timer.svg', '/art/folder.svg',
+  ...['pick', 'tick', 'drop', 'done', 'chime'].map(key => '/sounds/' + key + '.wav')];
 
 self.addEventListener('install', (e) => {
-  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(CORE)).then(() => self.skipWaiting()));
+  // 첫 방문 직후 오프라인에서도 같은 빌드의 HTML·JS·CSS를 함께 사용한다.
+  e.waitUntil((async () => {
+    const cache = await caches.open(CACHE);
+    const page = await fetch('/index.html', { cache: 'reload' });
+    if (!page.ok) throw new Error('MediLog offline page unavailable');
+    const html = await page.clone().text();
+    const assets = Array.from(html.matchAll(/(?:src|href)="(\/assets\/[^"]+\.(?:js|css))"/g), m => m[1]);
+    if (!assets.length) throw new Error('MediLog assets unavailable');
+    await cache.addAll([...CORE.filter(url => url !== '/index.html'), ...assets]);
+    await cache.put('/index.html', page);
+    await self.skipWaiting();
+  })());
 });
 
 self.addEventListener('activate', (e) => {
   e.waitUntil(
     caches.keys()
-      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k))))
+      .then((keys) => Promise.all(keys.filter((k) => k.startsWith('medilog-') && k !== CACHE).map((k) => caches.delete(k))))
       .then(() => self.clients.claim())
   );
 });
@@ -30,6 +43,7 @@ self.addEventListener('fetch', (e) => {
   // 정적 파일: 캐시 우선
   e.respondWith(
     caches.match(req).then((hit) => hit || fetch(req).then((res) => {
+      if (!res.ok || res.status === 206) return res;
       const copy = res.clone();
       caches.open(CACHE).then((c) => c.put(req, copy)).catch(() => {});
       return res;
