@@ -119,7 +119,7 @@ function vibrate() {
 function notify(title, body) {
   try {
     if (typeof Notification === 'undefined' || Notification.permission !== 'granted') return;
-    new Notification(title, { body, tag: 'medilog-timer', renotify: true, icon: '/icon-192.png' });
+    new Notification(title, { body, tag: 'medilog-timer', renotify: true, icon: '/icons/book-192.png' });
   } catch (e) { /* 알림 미지원 */ }
 }
 
