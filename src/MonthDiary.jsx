@@ -106,7 +106,12 @@ function DayCard({ date, diary, onSaveDiary, onOpenDay, setGhost, move, ghost, s
         {entry.tags.map(t => <span key={t}>#{t} </span>)}
         {seconds > 0 && <span> · {fmtDuration(seconds)} 기록</span>}
       </div>}
-      <h3><ListChecks size={19}/>할 일 <small>{entry.todos.filter(t => t.done).length}/{entry.todos.length}</small></h3>
+      <div className="task-heading">
+        <h3><ListChecks size={19}/>할 일 <small>{entry.todos.filter(t => t.done).length}/{entry.todos.length}</small></h3>
+        <button className="open-short aa-primary" aria-label="일간 다이어리 열기" onClick={() => onOpenDay(date)}>
+          일간 열기 <ArrowRight size={15}/>
+        </button>
+      </div>
       <div className="day-tasks">
       {entry.todos.map(t => <div key={t.id} className={`task ${ghost?.id === t.id ? 'aa-moving' : ''}`}>
         <button aria-pressed={t.done} onClick={() => {
