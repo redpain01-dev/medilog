@@ -49,10 +49,9 @@ h1,h2,h3 {letter-spacing:-.04em;}
 .brand {gap:12px; font-size:25px;line-height:1.05;font-weight:800;letter-spacing:-.05em;}
 .brand small {display:block; font-size:11px; letter-spacing:.035em; color:#456776; font-weight:650; margin-bottom:3px;}
 .brand-mark {
-  width:48px;height:48px;border-radius:15px;background:var(--mint);display:grid;place-items:center;
-  box-shadow:inset 1px 2px 3px #fff9,inset -2px -3px 5px #00656757,0 3px 0 #076269,0 8px 12px #00747735;
+  width:48px;height:48px;flex-shrink:0;object-fit:contain;
+  filter:drop-shadow(0 3px 3px #04494d38);
 }
-.brand-mark img {width:79%;filter:drop-shadow(0 1px 1px #04494d85);}
 .tools {gap:8px;}
 .tools button,.sheet-title button {
   width:43px;height:43px; border:1px solid #fff; color:#39566b; border-radius:15px;
@@ -267,7 +266,7 @@ h1,h2,h3 {letter-spacing:-.04em;}
   .masthead {margin-bottom:18px;}
   .brand {gap:8px;font-size:21px;}
   .brand small {font-size:9px;}
-  .brand-mark {width:39px;height:39px;border-radius:12px;}
+  .brand-mark {width:39px;height:39px;}
   .tools {gap:3px;}
   .tools button {width:38px;height:41px;border:0;box-shadow:none;background:none;}
   .tools .backup-key {height:37px;gap:4px;padding:0 10px;font-size:13px;background:var(--surface);box-shadow:var(--edge);border-radius:13px;}

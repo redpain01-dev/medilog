@@ -252,7 +252,7 @@ export default function App() {
     <div className={`medilog ${prefs.motion ? '' : 'aa-still'}`} style={{ fontFamily: SANS }}>
       <header className="masthead">
         <div className="brand">
-          <span className="brand-mark"><img alt="" src="/art/hd.svg"/></span>
+          <img className="brand-mark" alt="" src="/diary-3d.webp" />
           <div><small>Hyperdoctor</small>MediLog</div>
         </div>
         <div className="tools">

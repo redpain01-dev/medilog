@@ -1,11 +1,11 @@
 // Hyperdoctor MediLog — 서비스워커
 // 앱 껍데기를 캐시해 오프라인에서도 열리게 합니다.
 // 앱을 수정해 새로 배포할 때마다 아래 버전을 올려주세요. (예: v2, v3 …)
-const CACHE = 'medilog-v11';
+const CACHE = 'medilog-v12';
 const CORE = ['/', '/index.html', '/manifest.webmanifest?v=11',
   '/icons/book-192.png', '/icons/book-512.png', '/icons/book-maskable.png',
   '/icons/book-tab.png', '/icons/book-apple.png',
-  '/diary-3d.webp', '/art/hd.svg', '/art/note.svg', '/art/timer.svg', '/art/folder.svg',
+  '/diary-3d.webp', '/art/note.svg', '/art/timer.svg', '/art/folder.svg',
   ...['pick', 'tick', 'drop', 'done', 'chime'].map(key => '/sounds/' + key + '.wav')];
 
 self.addEventListener('install', (e) => {
